@@ -70,8 +70,13 @@ flowchart TB
 - Tipo de instalación: `Install (UFS)` *(elegido sobre ZFS para reducir consumo de memoria en una VM de 2 GB)*.
 - Disco destino: `VBOX HARDDISK` de `16 GB` con partición *swap* aceptada.
 - Cambio de contraseña de `root` (`Root Password`, almacenada fuera del repositorio).
-- Finalización con `Complete Install` y desmontaje de la ISO al reiniciar para bootear desde disco.
-- *Pendiente:* reasignar interfaces (`em0` = WAN, `em1` = `servidores` `10.0.10.1/24`, `em2` = `clientes` `10.0.20.1/24`).
+- Finalización con `Complete Install`; la ISO se quitó con la VM apagada desde **Configuración → Almacenamiento** y se verificó el arranque desde disco (`Root file system: /dev/gpt/rootfs`).
+- Inicio de sesión con `root` y reasignación de interfaces desde la opción `1) Assign interfaces` del menú de consola:
+  - `LAGGs`: `n` / `VLANs`: `n`
+  - `WAN` → `em0` (Adaptador 1: `NAT`)
+  - `LAN` → `em1` (Adaptador 2: `servidores`)
+  - `OPT1` → `em2` (Adaptador 3: `clientes`)
+- *Pendiente:* confirmar IP por DHCP en `WAN (em0)` y asignar `10.0.10.1/24` en `LAN (em1)` y `10.0.20.1/24` en `OPT1 (em2)` (sin DHCP local en OPNsense).
 
 ### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
 
@@ -99,7 +104,8 @@ flowchart TB
 
 | # | Problema | Causa | Solución |
 | - | -------- | ----- | -------- |
-| 1 | `WAN (em1)` aparece sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera interfaz (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox el Adaptador 1 (`em0`) es `NAT` y el Adaptador 2 (`em1`) es la red interna `servidores` | *(Pendiente tras instalar)* Reasignar las interfaces desde el menú de consola: `em0` → WAN (DHCP/NAT), `em1` → `servidores` (`10.0.10.1/24`) y `em2` → `clientes` (`10.0.20.1/24`) |
+| 1 | `WAN (em1)` aparece sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera interfaz (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox el Adaptador 1 (`em0`) es `NAT` y el Adaptador 2 (`em1`) es la red interna `servidores` | Reasignadas desde el menú de consola (`1) Assign interfaces`): `WAN` → `em0`, `LAN` → `em1`, `OPT1` → `em2` *(pendiente verificar IP de WAN tras confirmar)* |
+| 2 | La ISO no se podía desmontar en caliente de forma segura al reiniciar | La unidad óptica seguía vinculada desde el arranque del instalador | Se apagó la VM limpiamente, se quitó `OPNsense-26.7-dvd-amd64.iso` desde **Configuración → Almacenamiento** y se verificó el boot desde `/dev/gpt/rootfs` |
 
 ## Seguridad y sanitización antes de subir
 
