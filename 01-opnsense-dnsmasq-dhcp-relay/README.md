@@ -95,7 +95,11 @@ flowchart TB
   - Servidores de nombres: `10.0.10.1` (OPNsense)
   - Dominios de búsqueda: vacío
 - Almacenamiento LVM ajustado al máximo disponible: `ubuntu-lv` (`/`) expandido a `18.222G` (más `/boot` de `1.771G` y partición BIOS de `1.000M`).
-- *Pendiente:* completar instalación e instalar/configurar `dnsmasq`.
+- Perfil del sistema: hostname `srv-ubuntu` (usuario local creado con contraseña distinta a OPNsense, fuera del repositorio).
+- Ubuntu Pro: omitido (`Skip for now`).
+- Acceso remoto: `OpenSSH server` instalado y habilitado.
+- Snaps adicionales: ninguno.
+- *Pendiente:* finalizar instalación/reinicio (desmontar ISO) e instalar/configurar `dnsmasq`.
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
 
