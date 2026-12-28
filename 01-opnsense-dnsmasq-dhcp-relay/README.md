@@ -101,6 +101,7 @@ flowchart TB
 - Snaps adicionales: ninguno.
 - Instalación finalizada y reinicio exitoso; IP estática verificada en `enp0s3` (`10.0.10.10/24`) y prueba de salida a Internet + DNS a través de OPNsense (`10.0.10.1`) exitosa:
   - `ping -c 4 google.com` → `4 packets transmitted, 4 received, 0% packet loss`, `rtt min/avg/max/mdev = 39.574/41.753/44.476/1.833 ms`.
+- Actualización del sistema (`sudo apt update && sudo apt upgrade -y`), reinicio (`sudo reboot`) e instantánea en VirtualBox llamada **`ubuntu-limpio`** como punto de restauración.
 - *Pendiente:* instalar y configurar `dnsmasq` (DHCP para `10.0.20.0/24` + DNS interno).
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
