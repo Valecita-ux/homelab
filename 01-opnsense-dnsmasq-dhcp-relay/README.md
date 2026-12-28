@@ -33,7 +33,7 @@ flowchart TB
 
 | VM | Rol | SO / Imagen | Adaptadores VirtualBox | Red / IP |
 | -- | --- | ----------- | ---------------------- | -------- |
-| `OPNsense` | Firewall y router (DHCP Relay) | OPNsense (`amd64`, DVD `.iso`) | 1: `NAT`<br>2: Red interna `servidores`<br>3: Red interna `clientes` | WAN: NAT (DHCP)<br>Servidores: `10.0.10.1/24` *(por confirmar)*<br>Clientes: `10.0.20.1/24` *(por confirmar)* |
+| `OPNsense` | Firewall y router (DHCP Relay) | `OPNsense-26.7-dvd-amd64.iso` | 1: `NAT` (`em0`)<br>2: Red interna `servidores` (`em1`)<br>3: Red interna `clientes` (`em2`) | WAN: NAT (DHCP)<br>Servidores: `10.0.10.1/24` *(por confirmar)*<br>Clientes: `10.0.20.1/24` *(por confirmar)* |
 | `Ubuntu Server` | DHCP y DNS (`dnsmasq`) | Ubuntu Server LTS | Red interna `servidores` | `10.0.10.0/24` *(IP fija por definir)* |
 | `Alpine Linux` | Cliente de prueba | Alpine Linux Virtual `x86_64` | Red interna `clientes` | `10.0.20.0/24` *(vía DHCP Relay)* |
 
@@ -42,20 +42,25 @@ flowchart TB
 ### 1. Software base descargado e instalado
 
 - **VirtualBox** (desde `virtualbox.org`).
-- **OPNsense** (`opnsense.org`): arquitectura `amd64`, imagen `dvd` (extraída a `.iso`).
+- **OPNsense** (`opnsense.org`): `OPNsense-26.7-dvd-amd64.iso` (1,96 GB, imagen `dvd` extraída a `.iso`).
 - **Ubuntu Server LTS** (`ubuntu.com`).
 - **Alpine Linux** (`alpinelinux.org`): versión `Virtual x86_64`.
 
-### 2. Creación de la VM de OPNsense *(en curso)*
+### 2. Creación de la VM de OPNsense
 
 - Nombre: `OPNsense` (sin instalación desatendida).
 - Tipo: `BSD` / Versión: `FreeBSD (64-bit)`.
 - Recursos para instalación: `3072 MB` de RAM (luego se puede bajar a `2048 MB`), `2` procesadores.
-- Disco virtual: `16 GB` (dinámico, sin reserva de tamaño completo).
-- Red:
+- Almacenamiento (controlador `IDE`):
+  - Disco virtual: `OPNsense.vdi`, `16 GB` (dinámico, sin reserva de tamaño completo).
+  - Unidad óptica: `OPNsense-26.7-dvd-amd64.iso`.
+- Pantalla: `16 MB`, controlador gráfico `VMSVGA`.
+- Red (los 3 adaptadores con `Intel PRO/1000 MT Desktop` — en FreeBSD se detectan como `em0`, `em1`, `em2`):
   - Adaptador 1: `NAT`
   - Adaptador 2: `Red interna` → nombre `servidores` (habilitado)
   - Adaptador 3: `Red interna` → nombre `clientes` (habilitado)
+
+![Configuración de la VM OPNsense en VirtualBox](./assets/opnsense-vm-config.jpg)
 
 ### 3. Instalación y configuración inicial de OPNsense
 
