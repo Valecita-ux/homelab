@@ -86,9 +86,15 @@ flowchart TB
 
 - VM creada en VirtualBox: `Ubuntu-Server` (`2048 MB` RAM, `2` CPUs, disco `Ubuntu-Server.vdi` de `20 GB` SATA dinámico, `VMSVGA 16 MB`, `Paravirtualización KVM`).
 - Unidad óptica: `ubuntu-26.04.1-live-server-amd64.iso`.
-- Red: Adaptador 1 (`Intel PRO/1000 MT Desktop`) → `Red interna` → `servidores`.
+- Red: Adaptador 1 (`Intel PRO/1000 MT Desktop` → `enp0s3` en Ubuntu) → `Red interna` → `servidores`.
 - *Nota:* VirtualBox asignó el perfil de sistema operativo `Ubuntu 25.04 (Plucky Puffin) (64-bit)` al detectar el nombre, lo cual no afecta la instalación de `26.04.1`.
-- *Plan de IP estática en el instalador (no hay DHCP en `servidores`):* `10.0.10.10/24`, gateway `10.0.10.1`, DNS temporal `1.1.1.1,8.8.8.8`.
+- Red IPv4 manual (no hay DHCP en `servidores`):
+  - Subred: `10.0.10.0/24`
+  - Dirección: `10.0.10.10`
+  - Puerta de enlace: `10.0.10.1`
+  - Servidores de nombres: `10.0.10.1` (OPNsense)
+  - Dominios de búsqueda: vacío
+- Almacenamiento LVM ajustado al máximo disponible: `ubuntu-lv` (`/`) expandido a `18.222G` (más `/boot` de `1.771G` y partición BIOS de `1.000M`).
 - *Pendiente:* completar instalación e instalar/configurar `dnsmasq`.
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
