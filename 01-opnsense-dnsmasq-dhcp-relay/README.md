@@ -62,9 +62,16 @@ flowchart TB
 
 ![Configuración de la VM OPNsense en VirtualBox](./assets/opnsense-vm-config.jpg)
 
-### 3. Instalación y configuración inicial de OPNsense
+### 3. Instalación y configuración inicial de OPNsense *(en curso)*
 
-*Pendiente.*
+- Arranque en *live mode* (`/dev/iso9660/OPNSENSE_INSTALL`) de **OPNsense 26.7 (`amd64`)** hasta el prompt `login:`.
+- Inicio de sesión con el usuario `installer` (credencial por defecto del instalador en *live mode* — se cambia la contraseña de `root` durante el proceso).
+- Teclado: `Latin American`.
+- Tipo de instalación: `Install (UFS)` *(elegido sobre ZFS para reducir consumo de memoria en una VM de 2 GB)*.
+- Disco destino: `VBOX HARDDISK` de `16 GB` con partición *swap* aceptada.
+- Cambio de contraseña de `root` (`Root Password`, almacenada fuera del repositorio).
+- Finalización con `Complete Install` y desmontaje de la ISO al reiniciar para bootear desde disco.
+- *Pendiente:* reasignar interfaces (`em0` = WAN, `em1` = `servidores` `10.0.10.1/24`, `em2` = `clientes` `10.0.20.1/24`).
 
 ### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
 
@@ -92,7 +99,7 @@ flowchart TB
 
 | # | Problema | Causa | Solución |
 | - | -------- | ----- | -------- |
-| - | *Sin incidencias registradas aún* | - | - |
+| 1 | `WAN (em1)` aparece sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera interfaz (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox el Adaptador 1 (`em0`) es `NAT` y el Adaptador 2 (`em1`) es la red interna `servidores` | *(Pendiente tras instalar)* Reasignar las interfaces desde el menú de consola: `em0` → WAN (DHCP/NAT), `em1` → `servidores` (`10.0.10.1/24`) y `em2` → `clientes` (`10.0.20.1/24`) |
 
 ## Seguridad y sanitización antes de subir
 
