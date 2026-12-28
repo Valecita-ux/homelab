@@ -34,7 +34,7 @@ flowchart TB
 | VM | Rol | SO / Imagen | Adaptadores VirtualBox | Red / IP |
 | -- | --- | ----------- | ---------------------- | -------- |
 | `OPNsense` | Firewall y router (DHCP Relay) | `OPNsense-26.7-dvd-amd64.iso` | 1: `NAT` (`em0`)<br>2: Red interna `servidores` (`em1`)<br>3: Red interna `clientes` (`em2`) | WAN: `10.0.2.15/24` (DHCP NAT)<br>LAN (`servidores`): `10.0.10.1/24`<br>OPT1 (`clientes`): `10.0.20.1/24` |
-| `Ubuntu Server` | DHCP y DNS (`dnsmasq`) | `ubuntu-26.04-live-server-amd64.iso` | Red interna `servidores` | `10.0.10.0/24` *(IP fija por definir)* |
+| `Ubuntu Server` | DHCP y DNS (`dnsmasq`) | `ubuntu-26.04.1-live-server-amd64.iso` | 1: Red interna `servidores` | `10.0.10.10/24` (GW `10.0.10.1`) |
 | `Alpine Linux` | Cliente de prueba | Alpine Linux Virtual `x86_64` | Red interna `clientes` | `10.0.20.0/24` *(vía DHCP Relay)* |
 
 ## Pasos realizados
@@ -43,7 +43,7 @@ flowchart TB
 
 - **VirtualBox** (desde `virtualbox.org`).
 - **OPNsense** (`opnsense.org`): `OPNsense-26.7-dvd-amd64.iso` (1,96 GB, imagen `dvd` extraída a `.iso`).
-- **Ubuntu Server LTS** (`ubuntu.com`).
+- **Ubuntu Server LTS** (`ubuntu.com`): `ubuntu-26.04.1-live-server-amd64.iso` (2,73 GB).
 - **Alpine Linux** (`alpinelinux.org`): versión `Virtual x86_64`.
 
 ### 2. Creación de la VM de OPNsense
@@ -82,9 +82,14 @@ flowchart TB
   - Web GUI accesible en `https://10.0.10.1` (desde la red `servidores`).
 - *Nota para pasos siguientes:* al iniciar, OPNsense levanta sus servicios locales `Dnsmasq` y `Unbound DNS`; al configurar DHCP Relay conviene verificar que no quede ningún DHCP local escuchando en `em1`/`em2`.
 
-### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
+### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`) *(en curso)*
 
-*Pendiente.*
+- VM creada en VirtualBox: `Ubuntu-Server` (`2048 MB` RAM, `2` CPUs, disco `Ubuntu-Server.vdi` de `20 GB` SATA dinámico, `VMSVGA 16 MB`, `Paravirtualización KVM`).
+- Unidad óptica: `ubuntu-26.04.1-live-server-amd64.iso`.
+- Red: Adaptador 1 (`Intel PRO/1000 MT Desktop`) → `Red interna` → `servidores`.
+- *Nota:* VirtualBox asignó el perfil de sistema operativo `Ubuntu 25.04 (Plucky Puffin) (64-bit)` al detectar el nombre, lo cual no afecta la instalación de `26.04.1`.
+- *Plan de IP estática en el instalador (no hay DHCP en `servidores`):* `10.0.10.10/24`, gateway `10.0.10.1`, DNS temporal `1.1.1.1,8.8.8.8`.
+- *Pendiente:* completar instalación e instalar/configurar `dnsmasq`.
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
 
