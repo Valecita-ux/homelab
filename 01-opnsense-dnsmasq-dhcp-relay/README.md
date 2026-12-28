@@ -4,7 +4,7 @@
 
 - [x] Instalación de herramientas base (VirtualBox, ISOs descargadas)
 - [x] Creación e instalación de OPNsense (firewall/router)
-- [ ] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
+- [x] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
 - [ ] Configuración de DHCP Relay y reglas de firewall en OPNsense
 - [ ] Configuración de Alpine Linux como cliente de prueba
 - [ ] Pruebas de verificación end-to-end
@@ -82,7 +82,7 @@ flowchart TB
   - Web GUI accesible en `https://10.0.10.1` (desde la red `servidores`).
 - *Nota para pasos siguientes:* al iniciar, OPNsense levanta sus servicios locales `Dnsmasq` y `Unbound DNS`; al configurar DHCP Relay conviene verificar que no quede ningún DHCP local escuchando en `em1`/`em2`.
 
-### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`) *(en curso)*
+### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
 
 - VM creada en VirtualBox: `Ubuntu-Server` (`2048 MB` RAM, `2` CPUs, disco `Ubuntu-Server.vdi` de `20 GB` SATA dinámico, `VMSVGA 16 MB`, `Paravirtualización KVM`).
 - Unidad óptica: `ubuntu-26.04.1-live-server-amd64.iso`.
@@ -102,7 +102,29 @@ flowchart TB
 - Instalación finalizada y reinicio exitoso; IP estática verificada en `enp0s3` (`10.0.10.10/24`) y prueba de salida a Internet + DNS a través de OPNsense (`10.0.10.1`) exitosa:
   - `ping -c 4 google.com` → `4 packets transmitted, 4 received, 0% packet loss`, `rtt min/avg/max/mdev = 39.574/41.753/44.476/1.833 ms`.
 - Actualización del sistema (`sudo apt update && sudo apt upgrade -y`), reinicio (`sudo reboot`) e instantánea en VirtualBox llamada **`ubuntu-limpio`** como punto de restauración.
-- *Pendiente:* instalar y configurar `dnsmasq` (DHCP para `10.0.20.0/24` + DNS interno).
+- Instalación de `dnsmasq` (`sudo apt install dnsmasq -y`) y configuración en `/etc/dnsmasq.d/lab.conf`:
+
+```ini
+interface=enp0s3
+bind-interfaces
+
+# DNS
+domain=lab.internal
+no-resolv
+server=10.0.10.1
+host-record=srv-ubuntu.lab.internal,10.0.10.10
+
+# DHCP para la red clientes (vía DHCP Relay de OPNsense)
+dhcp-range=set:clientes,10.0.20.100,10.0.20.200,255.255.255.0,12h
+dhcp-option=tag:clientes,option:router,10.0.20.1
+dhcp-option=tag:clientes,option:dns-server,10.0.10.10
+```
+
+- Validación y estado:
+  - `dnsmasq --test -C /etc/dnsmasq.d/lab.conf` → `syntax check OK.`
+  - `sudo systemctl restart dnsmasq` / `systemctl status dnsmasq` → `active (running)`
+  - Log confirma rango DHCP `10.0.20.100 -- 10.0.20.200` (`12h`), sockets en `enp0s3` y upstream `10.0.10.1#53`.
+  - Log `no address range available for DHCP request via enp0s3`: comportamiento esperado, porque no hay pool DHCP configurado para `10.0.10.0/24` (solo para `10.0.20.0/24`, que llegará vía DHCP Relay).
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
 
@@ -128,6 +150,8 @@ flowchart TB
 | - | -------- | ----- | -------- |
 | 1 | `WAN (em1)` aparece sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera interfaz (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox el Adaptador 1 (`em0`) es `NAT` y el Adaptador 2 (`em1`) es la red interna `servidores` | **Resuelto:** reasignadas desde `1) Assign interfaces` (`WAN` → `em0`, `LAN` → `em1`, `OPT1` → `em2`). `WAN` tomó `10.0.2.15/24` por DHCP y `LAN`/`OPT1` quedaron en `10.0.10.1/24` y `10.0.20.1/24` |
 | 2 | La ISO no se podía desmontar en caliente de forma segura al reiniciar | La unidad óptica seguía vinculada desde el arranque del instalador | Se apagó la VM limpiamente, se quitó `OPNsense-26.7-dvd-amd64.iso` desde **Configuración → Almacenamiento** y se verificó el boot desde `/dev/gpt/rootfs` |
+| 3 | Advertencia `Failed to set DNS configuration: Link lo is loopback device.` en el log de `dnsmasq` (y posible conflicto con `systemd-resolved` en puerto 53) | El script post-arranque `resolvconf` de Ubuntu intenta registrar el DNS local en la interfaz `lo`, y `systemd-resolved` ocupa `127.0.0.53:53` | Se configuró `interface=enp0s3` y `bind-interfaces` para que `dnsmasq` escuche solo en `enp0s3` sin chocar con `systemd-resolved`. El aviso de `resolvconf` sobre `lo` es inofensivo: `dnsmasq` queda `active (running)` escuchando correctamente en `10.0.10.10` |
+| 4 | Mensaje `no address range available for DHCP request via enp0s3` en `systemctl status dnsmasq` | No hay rango DHCP definido para la subred `10.0.10.0/24` (solo para `10.0.20.0/24`) | **Comportamiento esperado** (no es un fallo): `srv-ubuntu` no debe repartir IPs en `servidores`; solo responderá a las solicitudes DHCP de `clientes` (`10.0.20.0/24`) reenviadas por OPNsense vía DHCP Relay |
 
 ## Seguridad y sanitización antes de subir
 
