@@ -1,0 +1,97 @@
+# Proyecto 01: Red segmentada con OPNsense, dnsmasq (DHCP/DNS) y DHCP Relay
+
+## Estado
+
+- [x] Instalación de herramientas base (VirtualBox, ISOs descargadas)
+- [ ] Creación e instalación de OPNsense (firewall/router)
+- [ ] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
+- [ ] Configuración de DHCP Relay y reglas de firewall en OPNsense
+- [ ] Configuración de Alpine Linux como cliente de prueba
+- [ ] Pruebas de verificación end-to-end
+
+## Objetivo
+
+Construir una red segmentada en VirtualBox con un firewall/router dedicado (**OPNsense**), separando la red de **servidores** de la red de **clientes**, y centralizar los servicios de **DHCP y DNS** en un servidor Linux (**Ubuntu Server** con `dnsmasq`).
+
+Un punto clave del laboratorio es que el servidor DHCP está en una subred distinta a la de los clientes (`10.0.10.0/24` vs. `10.0.20.0/24`). Como los mensajes DHCP *broadcast* no atraviesan un router por defecto, es necesario configurar **DHCP Relay** en OPNsense para reenviar las solicitudes entre subredes.
+
+## Diagrama de arquitectura
+
+```mermaid
+flowchart TB
+    INET["Internet (Host / VirtualBox NAT)"]
+    OPN["OPNsense\nFirewall & Router\nWAN: DHCP (NAT)\nSERV: 10.0.10.1/24\nCLI: 10.0.20.1/24"]
+    SRV["Ubuntu Server LTS\ndnsmasq (DHCP + DNS)\nSubred: servidores\n10.0.10.0/24"]
+    CLI["Alpine Linux\nCliente de prueba\nSubred: clientes\n10.0.20.0/24"]
+
+    INET ---|"Adaptador 1: NAT"| OPN
+    OPN ---|"Adaptador 2: Internal (servidores)"| SRV
+    OPN ---|"Adaptador 3: Internal (clientes)\n+ DHCP Relay"| CLI
+```
+
+### Plan de red y máquinas virtuales
+
+| VM | Rol | SO / Imagen | Adaptadores VirtualBox | Red / IP |
+| -- | --- | ----------- | ---------------------- | -------- |
+| `OPNsense` | Firewall y router (DHCP Relay) | OPNsense (`amd64`, DVD `.iso`) | 1: `NAT`<br>2: Red interna `servidores`<br>3: Red interna `clientes` | WAN: NAT (DHCP)<br>Servidores: `10.0.10.1/24` *(por confirmar)*<br>Clientes: `10.0.20.1/24` *(por confirmar)* |
+| `Ubuntu Server` | DHCP y DNS (`dnsmasq`) | Ubuntu Server LTS | Red interna `servidores` | `10.0.10.0/24` *(IP fija por definir)* |
+| `Alpine Linux` | Cliente de prueba | Alpine Linux Virtual `x86_64` | Red interna `clientes` | `10.0.20.0/24` *(vía DHCP Relay)* |
+
+## Pasos realizados
+
+### 1. Software base descargado e instalado
+
+- **VirtualBox** (desde `virtualbox.org`).
+- **OPNsense** (`opnsense.org`): arquitectura `amd64`, imagen `dvd` (extraída a `.iso`).
+- **Ubuntu Server LTS** (`ubuntu.com`).
+- **Alpine Linux** (`alpinelinux.org`): versión `Virtual x86_64`.
+
+### 2. Creación de la VM de OPNsense *(en curso)*
+
+- Nombre: `OPNsense` (sin instalación desatendida).
+- Tipo: `BSD` / Versión: `FreeBSD (64-bit)`.
+- Recursos para instalación: `3072 MB` de RAM (luego se puede bajar a `2048 MB`), `2` procesadores.
+- Disco virtual: `16 GB` (dinámico, sin reserva de tamaño completo).
+- Red:
+  - Adaptador 1: `NAT`
+  - Adaptador 2: `Red interna` → nombre `servidores` (habilitado)
+  - Adaptador 3: `Red interna` → nombre `clientes` (habilitado)
+
+### 3. Instalación y configuración inicial de OPNsense
+
+*Pendiente.*
+
+### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
+
+*Pendiente.*
+
+### 5. Configuración de DHCP Relay y reglas de firewall
+
+*Pendiente.*
+
+### 6. Cliente de prueba (Alpine Linux)
+
+*Pendiente.*
+
+## Pruebas de verificación
+
+*A completar con comandos, resultados y capturas sanitizadas una vez levantadas las VMs.*
+
+- [ ] Conectividad WAN desde OPNsense
+- [ ] Asignación de IP por DHCP al cliente Alpine en `10.0.20.0/24` mediante DHCP Relay
+- [ ] Registro de *lease* en `dnsmasq` del Ubuntu Server
+- [ ] Resolución DNS interna y externa desde Alpine
+- [ ] Conectividad y filtrado de firewall entre `clientes`, `servidores` e Internet
+
+## Problemas encontrados y cómo se resolvieron
+
+| # | Problema | Causa | Solución |
+| - | -------- | ----- | -------- |
+| - | *Sin incidencias registradas aún* | - | - |
+
+## Seguridad y sanitización antes de subir
+
+- [ ] Sin contraseñas ni hashes en docs o capturas
+- [ ] Sin claves privadas SSH/TLS
+- [ ] Sin archivos `config.xml` exportados sin limpiar
+- [ ] Sin archivos `.iso`, `.vdi` ni dumps de tráfico (`.pcap`)

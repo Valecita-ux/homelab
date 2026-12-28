@@ -1,0 +1,42 @@
+# Secretos, credenciales y claves privadas
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+*.ppk
+id_rsa*
+id_ed25519*
+*secret*
+*password*
+*credentials*
+
+# Configuraciones exportadas sin sanitizar (ej. OPNsense config.xml)
+config*.xml
+*.ovpn
+*.conf.bak
+*.pcap
+*.pcapng
+
+# Imágenes, discos virtuales y estado de VirtualBox
+*.iso
+*.iso.bz2
+*.img
+*.vdi
+*.vmdk
+*.vhd
+*.vhdx
+*.ova
+*.ovf
+*.vbox
+*.vbox-prev
+*.sav
+*.log
+
+# Archivos del sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
