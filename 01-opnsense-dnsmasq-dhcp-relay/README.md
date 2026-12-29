@@ -15,6 +15,14 @@ Construir una red segmentada en VirtualBox con un firewall/router dedicado (**OP
 
 > **Por qué hace falta DHCP Relay:** los mensajes DHCP iniciales (`DISCOVER`) se envían por *broadcast* en capa 2 y **no atraviesan un router** por defecto. Como `srv-ubuntu` vive en `10.0.10.0/24` y los clientes están en `10.0.20.0/24`, **OPNsense** actúa como *DHCP Relay* (`DHCRelay` en `OPT1`): intercepta el *broadcast*, lo encapsula y lo reenvía por *unicast* a `10.0.10.10`. `dnsmasq` identifica la subred de origen gracias al campo `giaddr` (`10.0.20.1`) y devuelve una IP del rango `10.0.20.100–200`.
 
+### En la práctica: qué demuestra
+
+> *«Armé una red virtual segmentada con OPNsense separando servidores y clientes, centralicé DHCP y DNS con `dnsmasq` en Ubuntu y resolví la entrega de IPs entre subredes mediante DHCP Relay.»*
+
+- **Equivalencia con una red real:** en oficinas, universidades o *datacenters*, los equipos de usuario (`clientes`) y los servicios críticos (`servidores`) se separan en zonas distintas para controlar el tráfico y reducir el impacto si un cliente se ve comprometido.
+- **Base extensible:** este mismo laboratorio sirve de cimiento para endurecer reglas de firewall, sumar VLANs, VPN, IDS/IPS o monitoreo sin exponer el equipo anfitrión.
+- **Habilidades validadas:** routing/NAT, segmentación de subredes, DHCP Relay, DNS interno/forwarding, administración básica de OPNsense y troubleshooting documentado de punta a punta.
+
 ## Diagrama de arquitectura
 
 ```mermaid
