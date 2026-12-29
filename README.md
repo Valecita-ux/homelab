@@ -16,4 +16,4 @@ Cada proyecto vive en su propia carpeta y documenta:
 
 | # | Proyecto | Estado | Tecnologías principales |
 | - | -------- | ------ | ----------------------- |
-| 01 | [OPNsense + dnsmasq (DHCP/DNS) + DHCP Relay](./01-opnsense-dnsmasq-dhcp-relay/README.md) | En progreso | VirtualBox, OPNsense, Ubuntu Server LTS, Alpine Linux, dnsmasq |
+| 01 | [OPNsense + dnsmasq (DHCP/DNS) + DHCP Relay](./01-opnsense-dnsmasq-dhcp-relay/README.md) | Completado | VirtualBox, OPNsense 26.7, Ubuntu Server 26.04.1 LTS, Alpine Linux 3.25, dnsmasq |

@@ -6,102 +6,62 @@
 - [x] Creación e instalación de OPNsense (firewall/router)
 - [x] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
 - [x] Configuración de DHCP Relay y reglas de firewall en OPNsense
-- [ ] Configuración de Alpine Linux como cliente de prueba *(escritorio XFCE + Firefox listos; falta pasar a la red `clientes`)*
-- [ ] Pruebas de verificación end-to-end
+- [x] Configuración de Alpine Linux como cliente de prueba
+- [x] Pruebas de verificación end-to-end
 
 ## Objetivo
 
-Construir una red segmentada en VirtualBox con un firewall/router dedicado (**OPNsense**), separando la red de **servidores** de la red de **clientes**, y centralizar los servicios de **DHCP y DNS** en un servidor Linux (**Ubuntu Server** con `dnsmasq`).
+Construir una red segmentada en VirtualBox con un firewall/router dedicado (**OPNsense**), separando la subred de **servidores** (`10.0.10.0/24`) de la subred de **clientes** (`10.0.20.0/24`), y centralizar los servicios de **DHCP y DNS** en un servidor Linux (**Ubuntu Server** con `dnsmasq`).
 
-Un punto clave del laboratorio es que el servidor DHCP está en una subred distinta a la de los clientes (`10.0.10.0/24` vs. `10.0.20.0/24`). Como los mensajes DHCP *broadcast* no atraviesan un router por defecto, es necesario configurar **DHCP Relay** en OPNsense para reenviar las solicitudes entre subredes.
+> **Por qué hace falta DHCP Relay:** los mensajes DHCP iniciales (`DISCOVER`) se envían por *broadcast* en capa 2 y **no atraviesan un router** por defecto. Como `srv-ubuntu` vive en `10.0.10.0/24` y los clientes están en `10.0.20.0/24`, **OPNsense** actúa como *DHCP Relay* (`DHCRelay` en `OPT1`): intercepta el *broadcast*, lo encapsula y lo reenvía por *unicast* a `10.0.10.10`. `dnsmasq` identifica la subred de origen gracias al campo `giaddr` (`10.0.20.1`) y devuelve una IP del rango `10.0.20.100–200`.
 
 ## Diagrama de arquitectura
 
 ```mermaid
 flowchart TB
-    INET["Internet (Host / VirtualBox NAT)"]
-    OPN["OPNsense\nFirewall & Router\nWAN: DHCP (NAT)\nSERV: 10.0.10.1/24\nCLI: 10.0.20.1/24"]
-    SRV["Ubuntu Server LTS\ndnsmasq (DHCP + DNS)\nSubred: servidores\n10.0.10.0/24"]
-    CLI["Alpine Linux\nCliente de prueba\nSubred: clientes\n10.0.20.0/24"]
-
-    INET ---|"Adaptador 1: NAT"| OPN
-    OPN ---|"Adaptador 2: Internal (servidores)"| SRV
-    OPN ---|"Adaptador 3: Internal (clientes)\n+ DHCP Relay"| CLI
+    INET(("Internet")) --- NAT["NAT de VirtualBox"]
+    NAT ---|"em0 · WAN 10.0.2.15/24"| OPN["OPNsense 26.7\nFirewall, Router y DHCP Relay"]
+    OPN ---|"em1 · LAN (servidores) 10.0.10.1/24"| SRV["srv-ubuntu · 10.0.10.10/24\nUbuntu Server 26.04.1 LTS\ndnsmasq (DHCP + DNS)"]
+    OPN ---|"em2 · OPT1 (clientes) 10.0.20.1/24\nDHCRelay → 10.0.10.10"| CLI["cliente · 10.0.20.168/24\nAlpine Linux 3.25 + XFCE\nIP por DHCP"]
 ```
 
 ### Plan de red y máquinas virtuales
 
 | VM | Rol | SO / Imagen | Adaptadores VirtualBox | Red / IP |
 | -- | --- | ----------- | ---------------------- | -------- |
-| `OPNsense` | Firewall y router (DHCP Relay) | `OPNsense-26.7-dvd-amd64.iso` | 1: `NAT` (`em0`)<br>2: Red interna `servidores` (`em1`)<br>3: Red interna `clientes` (`em2`) | WAN: `10.0.2.15/24` (DHCP NAT)<br>LAN (`servidores`): `10.0.10.1/24`<br>OPT1 (`clientes`): `10.0.20.1/24` |
-| `Ubuntu Server` | DHCP y DNS (`dnsmasq`) | `ubuntu-26.04.1-live-server-amd64.iso` | 1: Red interna `servidores` | `10.0.10.10/24` (GW `10.0.10.1`) |
-| `Alpine Linux` | Cliente de prueba | Alpine Linux Virtual `x86_64` | Red interna `clientes` | `10.0.20.0/24` *(vía DHCP Relay)* |
+| `OPNsense` | Firewall, router y DHCP Relay | `OPNsense-26.7-dvd-amd64.iso` | 1: `NAT` (`em0`)<br>2: Red interna `servidores` (`em1`)<br>3: Red interna `clientes` (`em2`) | WAN: `10.0.2.15/24` (DHCP NAT)<br>LAN (`servidores`): `10.0.10.1/24`<br>OPT1 (`clientes`): `10.0.20.1/24` |
+| `Ubuntu-Server` (`srv-ubuntu`) | DHCP y DNS (`dnsmasq`) | `ubuntu-26.04.1-live-server-amd64.iso` | 1: Red interna `servidores` (`enp0s3`) | `10.0.10.10/24` (fija, GW `10.0.10.1`) |
+| `Alpine` (`cliente`) | Cliente de prueba (y administración web temporal) | Alpine Linux 3.25 (`Virtual x86_64`) + XFCE | 1: Red interna `clientes` (`eth0`) | `10.0.20.100–200/24` (DHCP vía Relay; asignada `10.0.20.168`) |
 
 ## Pasos realizados
 
-### 1. Software base descargado e instalado
+### 1. Software base
 
-- **VirtualBox** (desde `virtualbox.org`).
-- **OPNsense** (`opnsense.org`): `OPNsense-26.7-dvd-amd64.iso` (1,96 GB, imagen `dvd` extraída a `.iso`).
-- **Ubuntu Server LTS** (`ubuntu.com`): `ubuntu-26.04.1-live-server-amd64.iso` (2,73 GB).
-- **Alpine Linux** (`alpinelinux.org`): versión `Virtual x86_64`.
+- **VirtualBox** (`virtualbox.org`).
+- **OPNsense** (`opnsense.org`): `OPNsense-26.7-dvd-amd64.iso` (`1,96 GB`, extraída a `.iso`).
+- **Ubuntu Server LTS** (`ubuntu.com`): `ubuntu-26.04.1-live-server-amd64.iso` (`2,73 GB`).
+- **Alpine Linux** (`alpinelinux.org`): versión `Virtual x86_64` (3.25).
 
-### 2. Creación de la VM de OPNsense
+### 2. Creación e instalación de OPNsense
 
-- Nombre: `OPNsense` (sin instalación desatendida).
-- Tipo: `BSD` / Versión: `FreeBSD (64-bit)`.
-- Recursos para instalación: `3072 MB` de RAM (luego se puede bajar a `2048 MB`), `2` procesadores.
-- Almacenamiento (controlador `IDE`):
-  - Disco virtual: `OPNsense.vdi`, `16 GB` (dinámico, sin reserva de tamaño completo).
-  - Unidad óptica: `OPNsense-26.7-dvd-amd64.iso`.
-- Pantalla: `16 MB`, controlador gráfico `VMSVGA`.
-- Red (los 3 adaptadores con `Intel PRO/1000 MT Desktop` — en FreeBSD se detectan como `em0`, `em1`, `em2`):
-  - Adaptador 1: `NAT`
-  - Adaptador 2: `Red interna` → nombre `servidores` (habilitado)
-  - Adaptador 3: `Red interna` → nombre `clientes` (habilitado)
+- VM `OPNsense`: `FreeBSD (64-bit)`, `3072 MB` RAM (se puede bajar a `2048 MB` tras instalar), `2` CPUs, disco `OPNsense.vdi` de `16 GB` dinámico (`IDE`), `VMSVGA 16 MB`.
+- Tres adaptadores `Intel PRO/1000 MT Desktop`: `NAT` (`em0`), red interna `servidores` (`em1`), red interna `clientes` (`em2`).
 
 ![Configuración de la VM OPNsense en VirtualBox](./assets/opnsense-vm-config.jpg)
 
-### 3. Instalación y configuración inicial de OPNsense
+- Instalación en modo `Install (UFS)` (menor consumo de RAM que ZFS), teclado `Latin American`, disco `VBOX HARDDISK` de `16 GB` con *swap*, y cambio de contraseña de `root` (fuera del repositorio).
+- Se quitó la ISO con la VM apagada desde **Configuración → Almacenamiento** y se verificó el arranque desde disco (`/dev/gpt/rootfs`).
+- Desde el menú de consola:
+  - `1) Assign interfaces`: `WAN` → `em0` (DHCP `10.0.2.15/24`), `LAN` → `em1`, `OPT1` → `em2` (sin LAGGs ni VLANs).
+  - `2) Set interface IP address`: `LAN (em1)` en `10.0.10.1/24` y `OPT1 (em2)` en `10.0.20.1/24`, **ambas sin servidor DHCP local**.
 
-- Arranque en *live mode* (`/dev/iso9660/OPNSENSE_INSTALL`) de **OPNsense 26.7 (`amd64`)** hasta el prompt `login:`.
-- Inicio de sesión con el usuario `installer` (credencial por defecto del instalador en *live mode* — se cambia la contraseña de `root` durante el proceso).
-- Teclado: `Latin American`.
-- Tipo de instalación: `Install (UFS)` *(elegido sobre ZFS para reducir consumo de memoria en una VM de 2 GB)*.
-- Disco destino: `VBOX HARDDISK` de `16 GB` con partición *swap* aceptada.
-- Cambio de contraseña de `root` (`Root Password`, almacenada fuera del repositorio).
-- Finalización con `Complete Install`; la ISO se quitó con la VM apagada desde **Configuración → Almacenamiento** y se verificó el arranque desde disco (`Root file system: /dev/gpt/rootfs`).
-- Inicio de sesión con `root` y reasignación de interfaces desde la opción `1) Assign interfaces` del menú de consola:
-  - `LAGGs`: `n` / `VLANs`: `n`
-  - `WAN` → `em0` (Adaptador 1: `NAT`) → obtuvo `10.0.2.15/24` por DHCP (y `DHCP6` en `fd17:625c:f037:2:...`)
-  - `LAN` → `em1` (Adaptador 2: `servidores`)
-  - `OPT1` → `em2` (Adaptador 3: `clientes`)
-- Configuración de IPs estáticas desde la opción `2) Set interface IP address` (sin servidor DHCP en OPNsense):
-  - `LAN (em1)`: `10.0.10.1/24`, sin upstream gateway, sin IPv6/tracking, DHCP deshabilitado.
-  - `OPT1 (em2)`: `10.0.20.1/24`, sin upstream gateway, sin IPv6/tracking, DHCP deshabilitado.
-  - Web GUI accesible en `https://10.0.10.1` (desde la red `servidores`).
-- *Nota para pasos siguientes:* al iniciar, OPNsense levanta sus servicios locales `Dnsmasq` y `Unbound DNS`; al configurar DHCP Relay conviene verificar que no quede ningún DHCP local escuchando en `em1`/`em2`.
+### 3. Creación, instalación y configuración de Ubuntu Server (`dnsmasq`)
 
-### 4. Instalación y configuración de Ubuntu Server (`dnsmasq`)
-
-- VM creada en VirtualBox: `Ubuntu-Server` (`2048 MB` RAM, `2` CPUs, disco `Ubuntu-Server.vdi` de `20 GB` SATA dinámico, `VMSVGA 16 MB`, `Paravirtualización KVM`).
-- Unidad óptica: `ubuntu-26.04.1-live-server-amd64.iso`.
-- Red: Adaptador 1 (`Intel PRO/1000 MT Desktop` → `enp0s3` en Ubuntu) → `Red interna` → `servidores`.
-- *Nota:* VirtualBox asignó el perfil de sistema operativo `Ubuntu 25.04 (Plucky Puffin) (64-bit)` al detectar el nombre, lo cual no afecta la instalación de `26.04.1`.
-- Red IPv4 manual (no hay DHCP en `servidores`):
-  - Subred: `10.0.10.0/24`
-  - Dirección: `10.0.10.10`
-  - Puerta de enlace: `10.0.10.1`
-  - Servidores de nombres: `10.0.10.1` (OPNsense)
-  - Dominios de búsqueda: vacío
-- Almacenamiento LVM ajustado al máximo disponible: `ubuntu-lv` (`/`) expandido a `18.222G` (más `/boot` de `1.771G` y partición BIOS de `1.000M`).
-- Perfil del sistema: hostname `srv-ubuntu` (usuario local creado con contraseña distinta a OPNsense, fuera del repositorio).
-- Ubuntu Pro: omitido (`Skip for now`).
-- Acceso remoto: `OpenSSH server` instalado y habilitado.
-- Snaps adicionales: ninguno.
-- Instalación finalizada y reinicio exitoso; IP estática verificada en `enp0s3` (`10.0.10.10/24`) y prueba de salida a Internet + DNS a través de OPNsense (`10.0.10.1`) exitosa:
-  - `ping -c 4 google.com` → `4 packets transmitted, 4 received, 0% packet loss`, `rtt min/avg/max/mdev = 39.574/41.753/44.476/1.833 ms`.
-- Actualización del sistema (`sudo apt update && sudo apt upgrade -y`), reinicio (`sudo reboot`) e instantánea en VirtualBox llamada **`ubuntu-limpio`** como punto de restauración.
+- VM `Ubuntu-Server` (`srv-ubuntu`): `2048 MB` RAM, `2` CPUs, disco `Ubuntu-Server.vdi` de `20 GB` SATA dinámico, Adaptador 1 en red interna `servidores` (`enp0s3`).
+- IP estática en el instalador: `10.0.10.10/24`, gateway `10.0.10.1`, DNS `10.0.10.1`.
+- LVM ajustado al máximo (`ubuntu-lv` `/` de `18.222G`, `/boot` de `1.771G`).
+- Ubuntu Pro omitido, `OpenSSH server` habilitado y sin snaps extra.
+- Actualización completa (`sudo apt update && sudo apt upgrade -y`), reinicio y snapshot **`ubuntu-limpio`** en VirtualBox.
 - Instalación de `dnsmasq` (`sudo apt install dnsmasq -y`) y configuración en `/etc/dnsmasq.d/lab.conf`:
 
 ```ini
@@ -120,56 +80,82 @@ dhcp-option=tag:clientes,option:router,10.0.20.1
 dhcp-option=tag:clientes,option:dns-server,10.0.10.10
 ```
 
-- Validación y estado:
-  - `dnsmasq --test -C /etc/dnsmasq.d/lab.conf` → `syntax check OK.`
-  - `sudo systemctl restart dnsmasq` / `systemctl status dnsmasq` → `active (running)`
-  - Log confirma rango DHCP `10.0.20.100 -- 10.0.20.200` (`12h`), sockets en `enp0s3` y upstream `10.0.10.1#53`.
-  - Log `no address range available for DHCP request via enp0s3`: comportamiento esperado, porque no hay pool DHCP configurado para `10.0.10.0/24` (solo para `10.0.20.0/24`, que llegará vía DHCP Relay).
+- Validación: `dnsmasq --test -C /etc/dnsmasq.d/lab.conf` → `syntax check OK.` y `systemctl is-active dnsmasq` → `active`.
 
-### 5. Configuración de DHCP Relay y reglas de firewall
+### 4. Acceso a la Web GUI, DHCP Relay y firewall en OPNsense
 
-- Para acceder a la Web GUI de OPNsense (`https://10.0.10.1`) desde Windows se intentó crear una red *Host-Only* y, ante las trabas de VirtualBox, se aplicó el **Plan B**: usar una VM **Alpine Linux** (`cliente`) con escritorio **XFCE + Firefox** dentro de `servidores` como puesto de administración para abrir el panel web.
-- En la Web GUI de OPNsense 26.7 se omitió el *wizard* inicial (clic en el logo) y se configuró:
+- Para acceder a `https://10.0.10.1` sin depender del adaptador *Host-Only* de VirtualBox, se utilizó la VM Alpine (`cliente`) dentro de `servidores` con escritorio liviano (`setup-desktop xfce` + `apk add firefox`).
+- En OPNsense 26.7 (omitiendo el *wizard* inicial):
   - **`Services → DHCRelay`**:
     - **Destination:** `srv-ubuntu` → `10.0.10.10`
     - **Relay:** habilitado en **`OPT1`** → destino `srv-ubuntu` (**Apply** aplicado; estado en verde).
   - **`Firewall → Rules → OPT1`**:
-    - Regla `Pass` IPv4 (dirección `in`, protocolo `any`, destino `any`) para permitir la comunicación/salida de la red `clientes` durante las pruebas iniciales *(debe confirmarse el botón **Apply**; luego se puede restringir para documentar el antes/después de segmentación)*.
+    - Regla `Pass` IPv4 (dirección `in`, protocolo `any`, destino `any`) para permitir comunicación y salida a Internet desde `clientes` durante la prueba funcional inicial. *(Ver [Mejoras pendientes](#mejoras-pendientes).)*
 
 ![DHCRelay activo en OPNsense apuntando a srv-ubuntu](./assets/opnsense-dhcrelay-active.png)
 
-### 6. Cliente de prueba (Alpine Linux) *(en curso)*
+### 5. Cliente de prueba (Alpine Linux)
 
-- VM `cliente` instalada en disco (`/dev/sda3`, `/boot` en `/dev/sda1`, kernel `7.3.11-0-virt`), ISO desmontada y entorno gráfico instalado (`setup-desktop xfce` + `apk add firefox`).
-- Pruebas iniciales desde `servidores` (`eth0`) exitosas tras resolver el fallo ARP inicial:
-  - `ping -c 3 10.0.10.1` → `3/3`, `0% packet loss`, `min/avg/max = 3.588/5.654/8.425 ms`.
-  - `ping -c 3 google.com` → `3/3`, `0% packet loss`, `min/avg/max = 34.463/38.167/41.286 ms`.
-- *Pendiente:* cambiar el Adaptador 1 de Alpine de `servidores` a **`clientes`**, asegurar DHCP en `eth0` y ejecutar las pruebas end-to-end (IP por DHCP Relay en `10.0.20.100–200`, *lease* en `srv-ubuntu`, DNS interno `srv-ubuntu.lab.internal` y salida a Internet).
+- VM `cliente` instalada en disco (`/dev/sda3`, `/boot` en `/dev/sda1`, kernel `7.3.11-0-virt`), ISO desmontada, XFCE + Firefox instalados.
+- Se cambió el Adaptador 1 de `servidores` a **`clientes`** y se configuró `eth0` por DHCP en `/etc/network/interfaces`:
+
+```sh
+printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\n' > /etc/network/interfaces
+rc-service networking restart
+```
 
 ## Pruebas de verificación
 
-*A completar con comandos, resultados y capturas sanitizadas una vez levantadas las VMs.*
+### Desde `srv-ubuntu` (`10.0.10.10`, red `servidores`)
 
-- [x] Conectividad WAN y resolución DNS desde la red `servidores` (`srv-ubuntu` → OPNsense `10.0.10.1` → `google.com`: 4/4 paquetes, 0% pérdida, ~41,7 ms promedio)
-- [ ] Asignación de IP por DHCP al cliente Alpine en `10.0.20.0/24` mediante DHCP Relay
-- [ ] Registro de *lease* en `dnsmasq` del Ubuntu Server
-- [ ] Resolución DNS interna y externa desde Alpine
-- [ ] Conectividad y filtrado de firewall entre `clientes`, `servidores` e Internet
+| Prueba | Resultado |
+| ------ | --------- |
+| `ping -c 4 google.com` | `4/4` recibidos, `0% packet loss`, `min/avg/max = 39.574/41.753/44.476 ms` (valida routing, NAT y DNS en OPNsense) |
+| `dnsmasq --test -C /etc/dnsmasq.d/lab.conf` | `syntax check OK.` |
+| `systemctl is-active dnsmasq` | `active` |
+
+### Desde `cliente` Alpine (red `clientes`, vía DHCP Relay)
+
+| Prueba | Resultado |
+| ------ | --------- |
+| Pedido DHCP (`rc-service networking restart` / `udhcpc`) | Lease **`10.0.20.168`** entregado por **`10.0.10.10`**, `lease time 43200` (12 h) |
+| `ping -c 3 google.com` | `3/3` recibidos, `0% packet loss`, `min/avg/max = 38.584/40.563/43.225 ms` |
+| `nslookup srv-ubuntu.lab.internal` | Respondido por `10.0.10.10:53` → **`10.0.10.10`** |
+
+![Lease DHCP 10.0.20.168 obtenido desde 10.0.10.10 vía DHCP Relay](./assets/alpine-dhcp-relay-lease.jpg)
+
+![Ping a google.com y nslookup de srv-ubuntu.lab.internal desde Alpine](./assets/alpine-ping-nslookup.jpg)
+
+*(Pruebas previas desde `servidores` antes de mover Alpine a `clientes`: `ping -c 3 10.0.10.1` → `3/3`, `5.654 ms` avg; `ping -c 3 google.com` → `3/3`, `38.167 ms` avg.)*
 
 ## Problemas encontrados y cómo se resolvieron
 
 | # | Problema | Causa | Solución |
 | - | -------- | ----- | -------- |
-| 1 | `WAN (em1)` aparece sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera interfaz (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox el Adaptador 1 (`em0`) es `NAT` y el Adaptador 2 (`em1`) es la red interna `servidores` | **Resuelto:** reasignadas desde `1) Assign interfaces` (`WAN` → `em0`, `LAN` → `em1`, `OPT1` → `em2`). `WAN` tomó `10.0.2.15/24` por DHCP y `LAN`/`OPT1` quedaron en `10.0.10.1/24` y `10.0.20.1/24` |
-| 2 | La ISO no se podía desmontar en caliente de forma segura al reiniciar | La unidad óptica seguía vinculada desde el arranque del instalador | Se apagó la VM limpiamente, se quitó `OPNsense-26.7-dvd-amd64.iso` desde **Configuración → Almacenamiento** y se verificó el boot desde `/dev/gpt/rootfs` |
-| 3 | Advertencia `Failed to set DNS configuration: Link lo is loopback device.` en el log de `dnsmasq` (y posible conflicto con `systemd-resolved` en puerto 53) | El script post-arranque `resolvconf` de Ubuntu intenta registrar el DNS local en la interfaz `lo`, y `systemd-resolved` ocupa `127.0.0.53:53` | Se configuró `interface=enp0s3` y `bind-interfaces` para que `dnsmasq` escuche solo en `enp0s3` sin chocar con `systemd-resolved`. El aviso de `resolvconf` sobre `lo` es inofensivo: `dnsmasq` queda `active (running)` escuchando correctamente en `10.0.10.10` |
-| 4 | Mensaje `no address range available for DHCP request via enp0s3` en `systemctl status dnsmasq` | No hay rango DHCP definido para la subred `10.0.10.0/24` (solo para `10.0.20.0/24`) | **Comportamiento esperado** (no es un fallo): `srv-ubuntu` no debe repartir IPs en `servidores`; solo responderá a las solicitudes DHCP de `clientes` (`10.0.20.0/24`) reenviadas por OPNsense vía DHCP Relay |
-| 5 | VirtualBox falla al crear red *Host-Only* con `E_FAIL (0x80004005)`: `Could not find Host Interface Networking driver!` | Controlador `VBoxNetAdp6.inf` no registrado/instalado correctamente en Windows | Se registró el driver con `pnputil /add-driver "C:\Program Files\Oracle\VirtualBox\drivers\network\netadp6\VBoxNetAdp6.inf" /install` (`oem120.inf`) y se creó la interfaz con `VBoxManage hostonlyif create` (`VirtualBox Host-Only Ethernet Adapter #2`). Como la configuración manual tampoco resultó práctica para el acceso, se usó el **Plan B**: VM Alpine Linux (`cliente`) con escritorio dentro de `servidores` para abrir `https://10.0.10.1` |
-| 6 | Primer `ping -c 3 10.0.10.1` desde Alpine dio `100% packet loss` y `ip neigh` mostró `10.0.10.1 dev eth0 ... FAILED` | Fallo de resolución ARP inicial entre `cliente` y OPNsense | Tras estabilizar/ajustar la conectividad en `servidores`, el ping a `10.0.10.1` (3/3, ~5,65 ms) y a `google.com` (3/3, ~38,17 ms) funcionó con `0% packet loss` |
+| 1 | `WAN (em1)` aparecía sin IP y `LAN` quedó en `em0` (`192.168.1.1/24`) | OPNsense asigna por defecto la primera NIC (`em0`) como `LAN` y la segunda (`em1`) como `WAN`, pero en VirtualBox `em0` es `NAT` y `em1` es `servidores` | Reasignadas desde consola (`1) Assign interfaces`): `WAN` → `em0`, `LAN` → `em1`, `OPT1` → `em2` |
+| 2 | La ISO de OPNsense no se podía desmontar en caliente al reiniciar | La unidad óptica seguía vinculada desde el arranque del instalador | Apagar la VM limpiamente, quitar la ISO en **Configuración → Almacenamiento** y verificar el arranque desde `/dev/gpt/rootfs` |
+| 3 | `dnsmasq` no arrancaba inicialmente | Error de tipeo: `dhcp-renge` en lugar de `dhcp-range` en `/etc/dnsmasq.d/lab.conf` | Diagnosticado con `journalctl -u dnsmasq` / `dnsmasq --test` y corregido a `dhcp-range` |
+| 4 | Advertencia `Failed to set DNS configuration: Link lo is loopback device.` en el log de `dnsmasq` | Hook post-arranque `resolvconf` de Ubuntu intentando registrar el stub local en `lo` (con `systemd-resolved` en `127.0.0.53:53`) | Con `interface=enp0s3` y `bind-interfaces`, `dnsmasq` escucha solo en `enp0s3` sin chocar con `systemd-resolved`; el aviso sobre `lo` es inofensivo |
+| 5 | Log `no address range available for DHCP request via enp0s3` en `dnsmasq` | No hay rango DHCP definido para `10.0.10.0/24` (solo para `10.0.20.0/24`) | **Comportamiento esperado:** `srv-ubuntu` solo reparte IPs en `clientes` (`10.0.20.0/24`) cuando llegan vía DHCP Relay |
+| 6 | Alpine no arrancaba | VM creada con perfil de 32 bits | Cambiar la versión del sistema operativo en VirtualBox a 64 bits |
+| 7 | `eth0: No such device` en Alpine | Alpine no detectaba la placa de red virtual por defecto | Cambiar el adaptador en VirtualBox a `Intel PRO/1000 MT Desktop` |
+| 8 | Máscara `/8` en Alpine | Se ingresó `255.255.255.0` cuando el instalador esperaba prefijo CIDR (`24`) | Corregir la configuración en `/etc/network/interfaces` |
+| 9 | Sin ping al firewall (`ip neigh`: `FAILED`) | Nombre de red interna mal escrito en VirtualBox: `sevidores` | Renombrar la red interna a `servidores` |
+| 10 | VirtualBox falló al crear red *Host-Only* (`E_FAIL 0x80004005`: `Could not find Host Interface Networking driver!`) | Driver `VBoxNetAdp6.inf` sin registrar correctamente en Windows | Registrado con `pnputil /add-driver "C:\Program Files\Oracle\VirtualBox\drivers\network\netadp6\VBoxNetAdp6.inf" /install` (`oem120.inf`) y creada la interfaz con `VBoxManage hostonlyif create`. Como Plan B más práctico, se administró OPNsense desde Alpine (XFCE + Firefox) dentro de `servidores` |
 
-## Seguridad y sanitización antes de subir
+## Mejoras pendientes
 
-- [ ] Sin contraseñas ni hashes en docs o capturas
-- [ ] Sin claves privadas SSH/TLS
-- [ ] Sin archivos `config.xml` exportados sin limpiar
-- [ ] Sin archivos `.iso`, `.vdi` ni dumps de tráfico (`.pcap`)
+- Restringir la regla de `OPT1` (que actualmente permite todo tráfico IPv4, con origen `*`):
+  - Permitir `OPT1 net` → `10.0.10.10` en `TCP/UDP 53` (DNS).
+  - Bloquear `OPT1 net` → `LAN net` (segmentación real de `servidores`).
+  - Permitir `OPT1 net` → `any` (salida a Internet) y documentar el antes/después.
+- Limitar el acceso a la Web GUI de OPNsense únicamente desde un equipo o red de administración autorizada.
+- *(Opcional)* Verificar también el *lease* del lado servidor (`cat /var/lib/misc/dnsmasq.leases`) y deshabilitar servicios locales no usados en OPNsense si no se necesitan.
+
+## Seguridad y sanitización
+
+- [x] Sin contraseñas ni hashes en documentación o capturas
+- [x] Sin claves privadas SSH/TLS ni *fingerprints* expuestos en las capturas subidas
+- [x] Sin archivos `config.xml` exportados sin limpiar
+- [x] Sin archivos `.iso`, `.vdi` ni capturas de tráfico (`.pcap`)
+- [x] Sin nombres de usuario personales ni nombres de otras VMs ajenas al laboratorio
