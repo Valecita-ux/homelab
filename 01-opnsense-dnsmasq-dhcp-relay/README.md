@@ -5,8 +5,8 @@
 - [x] Instalación de herramientas base (VirtualBox, ISOs descargadas)
 - [x] Creación e instalación de OPNsense (firewall/router)
 - [x] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
-- [ ] Configuración de DHCP Relay y reglas de firewall en OPNsense
-- [ ] Configuración de Alpine Linux como cliente de prueba *(instalado en disco, en `servidores` temporalmente para acceder a la Web GUI)*
+- [x] Configuración de DHCP Relay y reglas de firewall en OPNsense
+- [ ] Configuración de Alpine Linux como cliente de prueba *(escritorio XFCE + Firefox listos; falta pasar a la red `clientes`)*
 - [ ] Pruebas de verificación end-to-end
 
 ## Objetivo
@@ -128,16 +128,23 @@ dhcp-option=tag:clientes,option:dns-server,10.0.10.10
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
 
-- Para acceder a la Web GUI de OPNsense (`https://10.0.10.1`) desde Windows se intentó crear una red *Host-Only* y, ante las trabas de VirtualBox, se aplicó el **Plan B**: usar una VM **Alpine Linux** (`cliente`) con escritorio liviano dentro de `servidores` como puesto de administración para abrir el panel web.
-- *Pendiente:* configurar `Services → DHCRelay` (Destination `10.0.10.10`, Relay en `OPT1`) y las reglas de firewall en `OPT1`.
+- Para acceder a la Web GUI de OPNsense (`https://10.0.10.1`) desde Windows se intentó crear una red *Host-Only* y, ante las trabas de VirtualBox, se aplicó el **Plan B**: usar una VM **Alpine Linux** (`cliente`) con escritorio **XFCE + Firefox** dentro de `servidores` como puesto de administración para abrir el panel web.
+- En la Web GUI de OPNsense 26.7 se omitió el *wizard* inicial (clic en el logo) y se configuró:
+  - **`Services → DHCRelay`**:
+    - **Destination:** `srv-ubuntu` → `10.0.10.10`
+    - **Relay:** habilitado en **`OPT1`** → destino `srv-ubuntu` (**Apply** aplicado; estado en verde).
+  - **`Firewall → Rules → OPT1`**:
+    - Regla `Pass` IPv4 (dirección `in`, protocolo `any`, destino `any`) para permitir la comunicación/salida de la red `clientes` durante las pruebas iniciales *(debe confirmarse el botón **Apply**; luego se puede restringir para documentar el antes/después de segmentación)*.
+
+![DHCRelay activo en OPNsense apuntando a srv-ubuntu](./assets/opnsense-dhcrelay-active.png)
 
 ### 6. Cliente de prueba (Alpine Linux) *(en curso)*
 
-- VM `cliente` instalada en disco (`/dev/sda3`, `/boot` en `/dev/sda1`, kernel `7.3.11-0-virt`).
+- VM `cliente` instalada en disco (`/dev/sda3`, `/boot` en `/dev/sda1`, kernel `7.3.11-0-virt`), ISO desmontada y entorno gráfico instalado (`setup-desktop xfce` + `apk add firefox`).
 - Pruebas iniciales desde `servidores` (`eth0`) exitosas tras resolver el fallo ARP inicial:
   - `ping -c 3 10.0.10.1` → `3/3`, `0% packet loss`, `min/avg/max = 3.588/5.654/8.425 ms`.
   - `ping -c 3 google.com` → `3/3`, `0% packet loss`, `min/avg/max = 34.463/38.167/41.286 ms`.
-- *Pendiente:* una vez configurados DHCP Relay y reglas desde la Web GUI, pasar (o clonar) Alpine a la red interna `clientes` (`10.0.20.0/24`) con DHCP habilitado para validar la obtención de IP por relay y la resolución DNS contra `10.0.10.10`.
+- *Pendiente:* cambiar el Adaptador 1 de Alpine de `servidores` a **`clientes`**, asegurar DHCP en `eth0` y ejecutar las pruebas end-to-end (IP por DHCP Relay en `10.0.20.100–200`, *lease* en `srv-ubuntu`, DNS interno `srv-ubuntu.lab.internal` y salida a Internet).
 
 ## Pruebas de verificación
 
