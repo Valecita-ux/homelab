@@ -6,7 +6,7 @@
 - [x] Creación e instalación de OPNsense (firewall/router)
 - [x] Instalación y configuración de Ubuntu Server (`dnsmasq`: DHCP + DNS)
 - [ ] Configuración de DHCP Relay y reglas de firewall en OPNsense
-- [ ] Configuración de Alpine Linux como cliente de prueba
+- [ ] Configuración de Alpine Linux como cliente de prueba *(instalado en disco, en `servidores` temporalmente para acceder a la Web GUI)*
 - [ ] Pruebas de verificación end-to-end
 
 ## Objetivo
@@ -128,11 +128,16 @@ dhcp-option=tag:clientes,option:dns-server,10.0.10.10
 
 ### 5. Configuración de DHCP Relay y reglas de firewall
 
-*Pendiente.*
+- Para acceder a la Web GUI de OPNsense (`https://10.0.10.1`) desde Windows se intentó crear una red *Host-Only* y, ante las trabas de VirtualBox, se aplicó el **Plan B**: usar una VM **Alpine Linux** (`cliente`) con escritorio liviano dentro de `servidores` como puesto de administración para abrir el panel web.
+- *Pendiente:* configurar `Services → DHCRelay` (Destination `10.0.10.10`, Relay en `OPT1`) y las reglas de firewall en `OPT1`.
 
-### 6. Cliente de prueba (Alpine Linux)
+### 6. Cliente de prueba (Alpine Linux) *(en curso)*
 
-*Pendiente.*
+- VM `cliente` instalada en disco (`/dev/sda3`, `/boot` en `/dev/sda1`, kernel `7.3.11-0-virt`).
+- Pruebas iniciales desde `servidores` (`eth0`) exitosas tras resolver el fallo ARP inicial:
+  - `ping -c 3 10.0.10.1` → `3/3`, `0% packet loss`, `min/avg/max = 3.588/5.654/8.425 ms`.
+  - `ping -c 3 google.com` → `3/3`, `0% packet loss`, `min/avg/max = 34.463/38.167/41.286 ms`.
+- *Pendiente:* una vez configurados DHCP Relay y reglas desde la Web GUI, pasar (o clonar) Alpine a la red interna `clientes` (`10.0.20.0/24`) con DHCP habilitado para validar la obtención de IP por relay y la resolución DNS contra `10.0.10.10`.
 
 ## Pruebas de verificación
 
@@ -152,6 +157,8 @@ dhcp-option=tag:clientes,option:dns-server,10.0.10.10
 | 2 | La ISO no se podía desmontar en caliente de forma segura al reiniciar | La unidad óptica seguía vinculada desde el arranque del instalador | Se apagó la VM limpiamente, se quitó `OPNsense-26.7-dvd-amd64.iso` desde **Configuración → Almacenamiento** y se verificó el boot desde `/dev/gpt/rootfs` |
 | 3 | Advertencia `Failed to set DNS configuration: Link lo is loopback device.` en el log de `dnsmasq` (y posible conflicto con `systemd-resolved` en puerto 53) | El script post-arranque `resolvconf` de Ubuntu intenta registrar el DNS local en la interfaz `lo`, y `systemd-resolved` ocupa `127.0.0.53:53` | Se configuró `interface=enp0s3` y `bind-interfaces` para que `dnsmasq` escuche solo en `enp0s3` sin chocar con `systemd-resolved`. El aviso de `resolvconf` sobre `lo` es inofensivo: `dnsmasq` queda `active (running)` escuchando correctamente en `10.0.10.10` |
 | 4 | Mensaje `no address range available for DHCP request via enp0s3` en `systemctl status dnsmasq` | No hay rango DHCP definido para la subred `10.0.10.0/24` (solo para `10.0.20.0/24`) | **Comportamiento esperado** (no es un fallo): `srv-ubuntu` no debe repartir IPs en `servidores`; solo responderá a las solicitudes DHCP de `clientes` (`10.0.20.0/24`) reenviadas por OPNsense vía DHCP Relay |
+| 5 | VirtualBox falla al crear red *Host-Only* con `E_FAIL (0x80004005)`: `Could not find Host Interface Networking driver!` | Controlador `VBoxNetAdp6.inf` no registrado/instalado correctamente en Windows | Se registró el driver con `pnputil /add-driver "C:\Program Files\Oracle\VirtualBox\drivers\network\netadp6\VBoxNetAdp6.inf" /install` (`oem120.inf`) y se creó la interfaz con `VBoxManage hostonlyif create` (`VirtualBox Host-Only Ethernet Adapter #2`). Como la configuración manual tampoco resultó práctica para el acceso, se usó el **Plan B**: VM Alpine Linux (`cliente`) con escritorio dentro de `servidores` para abrir `https://10.0.10.1` |
+| 6 | Primer `ping -c 3 10.0.10.1` desde Alpine dio `100% packet loss` y `ip neigh` mostró `10.0.10.1 dev eth0 ... FAILED` | Fallo de resolución ARP inicial entre `cliente` y OPNsense | Tras estabilizar/ajustar la conectividad en `servidores`, el ping a `10.0.10.1` (3/3, ~5,65 ms) y a `google.com` (3/3, ~38,17 ms) funcionó con `0% packet loss` |
 
 ## Seguridad y sanitización antes de subir
 
